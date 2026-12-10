@@ -1,0 +1,196 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage{fontspec}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array,float,caption,graphicx,microtype,siunitx,xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
+\input{results_macros.tex}
+\sisetup{detect-all}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{../results/figures/}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\newcommand{\fig}[3]{\begin{figure}[H]\centering\includegraphics[width=#2\linewidth]{#1}\caption{#3}\end{figure}}
+\newcommand{\figl}[4]{\begin{figure}[H]\centering\includegraphics[width=#2\linewidth]{#1}\caption{#3}\label{#4}\end{figure}}
+\title{\textbf{Design of a 5\,kW Variable-Speed, Pitch-Regulated Small Wind Turbine}\\[2pt]
+\large Aerodynamic (BEM), structural and drivetrain design with a parametric CAD model}
+\author{Kiran Kumar Nayak\\ \small Mechanical Engineering portfolio project\\ \small kirankumarnayak848@gmail.com}
+\date{\today}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A complete preliminary design of a three-bladed, upwind, \SI{5}{kW} horizontal-axis wind turbine is
+presented. The rotor is designed with Blade Element Momentum (BEM) theory using NeuralFoil low-Reynolds
+polars for the SG6043 airfoil; a rotor of \Dia\,m diameter delivers rated power at \SI{10}{m/s}
+and yields an estimated \AEP\,MWh/year (capacity factor \CF\,\%) at a \SI{6}{m/s} Rayleigh site. Blade spar caps, root bolts,
+a \towerD\,mm tubular tower, a gravity foundation, a \shaftD\,mm direct-drive shaft and the main bearings
+are sized against IEC~61400-2-style load cases. A resonance (Campbell) check shows 1P/3P crossings near
+\tCross\,m/s that require a rotor-speed skip band. Everything is reproducible from a single script,
+verified by an automated test suite, and exported as STEP/STL CAD.
+\end{abstract}
+
+\section{Design basis}
+Requirements and assumptions are in \texttt{src/windturbine/config.py}; the key ones are listed in
+Table~\ref{tab:basis}. Items marked \emph{assumed} are engineering judgements, not site data, and should be
+revisited for a real project.
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}p{0.31\linewidth}p{0.17\linewidth}p{0.29\linewidth}p{0.17\linewidth}@{}}\toprule
+Quantity & Value & Quantity & Value\\\midrule
+Rated electrical power & \SI{5}{kW} & Rated / cut-in / cut-out wind & 10 / 3 / \SI{25}{m/s}\\
+Hub height & \SI{12}{m} & Mean wind (assumed) & \SI{6}{m/s}, $k=2$\\
+Reference gust $V_\text{ref}$ (IEC class II) & \SI{42.5}{m/s} & 50-yr gust $V_{e50}=1.4V_\text{ref}$ & \Ve\,m/s\\
+Design life & 20 years & Availability (assumed) & 95\,\%\\
+Drive efficiency (assumed) & 0.90 & Partial load factor $\gamma_f$ & 1.35\\
+Blade material & E-glass/epoxy UD & Blade allowable (assumed) & \SI{150}{MPa}\\
+Tower steel & S355 & Shaft steel & 42CrMo4+QT\\\bottomrule
+\end{tabular}\caption{Design basis (main inputs). Weibull shape $k=2$; shaft $S_{ut}=\SI{1000}{MPa}$; drive efficiency covers PMG, rectifier and cable.}\label{tab:basis}
+\end{table}
+
+\section{Rotor aerodynamic design}
+\subsection{Method}
+The rotor is analysed with BEM theory in the form of Ning~\cite{ning2014}: for every blade element the inflow angle $\varphi$
+is the root of a single bracketed residual, which guarantees convergence (no fixed-point iteration). It includes Prandtl tip and hub loss
+and the Buhl empirical correction~\cite{buhl2005} for heavily loaded states. Elements are evaluated at their true local
+Reynolds number (\ReMid\,k at mid-span, \ReTip\,k at the tip).
+
+\textbf{Airfoil data.} The SG6043 airfoil~\cite{giguere1997} is analysed with NeuralFoil~\cite{sharpe2025} (XFOIL-class viscous
+solver) at five Reynolds numbers between $8\times10^4$ and $1.2\times10^6$ (Fig.~\ref{fig:polar}). Post-stall data
+are extended to $\pm180^\circ$ with the Viterna--Corrigan model~\cite{viterna1982}. Because clean-airfoil data overpredict small-rotor
+performance, drag is multiplied by 1.3 to represent leading-edge roughness, soiling and manufacturing tolerance.
+\figl{01_airfoil_polar.png}{0.95}{SG6043 lift curve and drag polar at three Reynolds numbers (drag includes the $\times1.3$ roughness factor).}{fig:polar}
+
+\subsection{Blade shape}
+Chord and twist follow the optimum-rotor (Schmitz) distribution with the Reynolds-dependent best-glide
+angle of attack, held \SI{3}{deg} below stall:
+\begin{equation}
+\varphi=\tfrac23\arctan\!\frac{1}{\lambda_r},\qquad
+c=\frac{8\pi r\,(1-\cos\varphi)}{B\,C_l},\qquad \theta=\varphi-\alpha_\text{opt},\qquad \lambda_r=\lambda\,\frac{r}{R}.
+\end{equation}
+The root chord is capped at \SI{180}{mm} for manufacturability and the chord is smoothed with a five-point moving average.
+The design tip-speed ratio is $\lambda=5.5$ (tip speed \tipSpeed\,m/s, a compromise between peak $C_p$ and blade noise/centrifugal load).
+The tip radius is found by a root-find so that the rotor delivers $5/0.90=\SI{5.56}{kW}$ of mechanical power at \SI{10}{m/s}, giving
+$R=\Rtip$\,m (diameter \Dia\,m, swept area \Area\,m$^2$) and a solidity of \solidity\,\%.
+\fig{02_blade_shape.png}{0.95}{Designed chord, twist and spar-cap thickness distributions.}
+\fig{03_cp_tsr.png}{0.6}{Power coefficient versus tip-speed ratio (BEM, zero pitch). The peak sits close to the design TSR.}
+
+\subsection{Operation and energy yield}
+Below rated, rotor speed tracks wind speed at constant optimum TSR (variable-speed MPPT); at rated speed ($\Omega=\OmRated$\,rad/s, \rpmRated\,rpm)
+the rotor speed saturates and above \SI{10}{m/s} the blades pitch to feather to hold \SI{5}{kW}. The rated-point power coefficient is
+$C_p=\CpRated$. Annual energy uses a Weibull distribution (scale $c=\cWeib$\,m/s):
+\begin{equation}
+\text{AEP}=8760\,\eta_a\int_{V_\text{in}}^{V_\text{out}}P(V)\,f(V)\,\mathrm{d}V\;=\;\AEP\ \text{MWh/yr}\quad(\text{CF}=\CF\,\%).
+\end{equation}
+\fig{04_operating_schedule.png}{0.98}{Power, rotor speed and thrust versus wind speed. Peak thrust is \thrustMax\,N at rated wind speed.}
+\fig{06_weibull_energy.png}{0.95}{Wind-speed distribution and the contribution of each wind-speed bin to annual energy.}
+\fig{05_pitch.png}{0.5}{Pitch-to-feather schedule above rated wind speed.}
+
+\section{Loads and blade structure}
+\subsection{Load cases}
+Two design load cases govern the blade (Fig.~\ref{fig:bladeloads}, left):
+\begin{enumerate}
+\item \textbf{Operating gust}: worst BEM flapwise moment over the power curve $\times1.3$ (gust) $\times\gamma_f$. Root moment \MRootOp\,N\,m.
+\item \textbf{Parked at $V_{e50}$}: blade flat to a \Ve\,m/s gust, normal-force coefficient $C_N=1.5$ (bounding), $\times\gamma_f$. Root moment \MRootPark\,N\,m.
+\end{enumerate}
+The parked case governs ($M_\text{root}=\MRoot$\,N\,m). It is deliberately conservative: real parked blades are feathered.
+
+\subsection{Spar-cap sizing}
+Two UD glass/epoxy caps (width $=0.25c$, centroid separation $h=0.8\,(t/c)\,c$) carry bending:
+\begin{equation}
+A_\text{cap}(r)=\frac{M(r)}{0.85\,\sigma_\text{allow}\,h(r)},\qquad t_\text{cap}=\max\!\left(\frac{A_\text{cap}}{w},\,t_\text{min}\right),
+\end{equation}
+leaving 15\,\% of the allowable for centrifugal tension at \SI{130}{\%} overspeed. Cap stress (bending + centrifugal)
+peaks at \sigmaCap\,MPa. Skin is \SI{1.2}{mm} biaxial. Resulting blade mass is \mBlade\,kg (see limitations).
+Tip deflection (un-factored) is \tipPark\,mm in the parked case and \tipOp\,mm in the operating gust case against \clearance\,mm
+of blade--tower clearance (rotor plane to tower axis, plus tilt/cone allowance, minus tower radius).
+\figl{07_blade_loads.png}{0.98}{Design flapwise moment for both load cases, resulting cap stress and parked-case deflection.}{fig:bladeloads}
+
+\subsection{Blade-root bolt group}
+\boltN\ M10 class 8.8 bolts on a \SI{160}{mm} circle: $F_\text{max}=4M/(nD)=\boltFext$\,kN per bolt. With 75\,\% proof-load preload and joint
+stiffness ratio $C=0.2$ the peak bolt load is \boltUtil\ of proof load, and the joint-separation factor is \boltSep. Edgewise gravity reversal
+(\SI{56}{N\,m}) gives negligible bolt fatigue stress amplitude. The bolt count is therefore set by geometry rather than strength.
+
+\section{Dynamics: Campbell diagram}
+The first blade flap mode is estimated with a Rayleigh quotient using the static deflection under self-weight ($f_1=\fFlap$\,Hz, no
+rotational stiffening, so conservative). The tower first fore-aft mode
+\begin{equation}
+f_1=\frac{1}{2\pi}\sqrt{\frac{3EI}{H^3\,(m_\text{top}+0.2235\,m_\text{tower})}}=\fTower\ \text{Hz}
+\end{equation}
+lies \emph{below} the 3P band. The rotor 1P line crosses the tower mode at \tCross\,m/s and 3P crosses the blade flap mode at \bCross\,m/s
+(Fig.~\ref{fig:campbell}); both crossings are in the low-wind ramp-up, in the same region. The recommended mitigation is a controller
+\emph{skip band} on rotor speed around 4.3--5.0\,m/s so that the turbine does not dwell on either resonance.
+\figl{08_campbell.png}{0.7}{Campbell diagram: rotor harmonics (grey) against the tower and blade natural frequencies. Dots mark crossings.}{fig:campbell}
+
+\section{Tower and foundation}
+Loads are the larger of (i) the parked-rotor drag at $V_{e50}$ (\FRotPark\,N on the blade planform) and (ii) peak operating thrust $\times1.3$, plus
+nacelle drag and distributed wind drag on the pole ($C_D=1.0$, conservative), giving $F_\text{top}=\FTop$\,N and a factored base moment
+$M_\text{base}=\MBase$\,kN\,m. The lightest standard circular hollow section meeting strength, class-3 local-slenderness
+($D/t\le90\,\epsilon^2$, EN~1993-1-1), and a $H/50$ deflection limit is selected: \textbf{CHS \towerD$\times$\towerT\,mm, S355}
+(utilisation \towerUtil, mass \towerMass\,kg, service deflection \towerDefl\,mm).
+
+A square gravity block \foundA$\times$\foundA$\times$\foundH\,m (\foundMass\,t concrete) gives an overturning safety factor of \foundSF\ (target 1.5).
+Soil bearing, sliding and uplift are \emph{not} checked and need site geotechnical data.
+
+\section{Drivetrain}
+\subsection{Layout}
+Direct-drive permanent-magnet generator, \Qrated\,N\,m at \rpmRated\,rpm (estimated \genMass\,kg at \SI{3.2}{N\,m/kg}). Rotor mass is \rotorMass\,kg, polar inertia
+\Irotor\,kg\,m$^2$, top-head mass \topMass\,kg. Two tapered-roller bearings, \SI{400}{mm} apart, rotor centre of gravity \SI{300}{mm} ahead of the front bearing.
+
+\subsection{Main shaft}
+The shaft turns in a fixed-direction bending moment, so bending is fully reversed while torque is steady. Fatigue is assessed with DE-Goodman~\cite{shigley}:
+\begin{equation}
+\frac1n=\frac{16}{\pi d^3}\left\{\frac{1}{S_e}\sqrt{4(K_fM_a)^2}+\frac{1}{S_{ut}}\sqrt{3(K_{fs}T_m)^2}\right\},
+\end{equation}
+with $M_a=\Mw+\Mcyc=\Ma$\,N\,m (rotor weight plus 5\,\% cyclic aerodynamic moment), $K_f=1.7$, $K_{fs}=1.4$ (assumed fillet values) and a
+corrected endurance limit built from Marin factors ($k_a=0.72$ machined, size factor, 99\,\% reliability). The minimum diameter is \shaftDcalc\,mm; rounding up gives
+\textbf{\shaftD\,mm} with $n_\text{fatigue}=\nFat$. An extreme static case (gyroscopic moment \Mgyro\,N\,m at \SI{0.5}{rad/s} yaw,
+brake torque $2.5Q$) gives a von~Mises yield factor of \nYield. The first lateral critical speed of the overhung rotor is \nCrit\,rpm, over five times the overspeed value of \nOver\,rpm.
+\fig{09_drivetrain.png}{0.98}{Left: shaft fatigue safety factor versus diameter (dot = selected size). Right: required dynamic load rating of the main bearings.}
+
+\subsection{Main bearings}
+Loads are evaluated at every wind speed (weight + cyclic moment + thrust) and combined with a Weibull-weighted equivalent load
+$P_\text{eq}=\left(\sum n_iP_i^{10/3}/\sum n_i\right)^{3/10}$ over $\revs\times10^9$ revolutions in 20~years. Equivalent loads are \Peqf\,N (front, carries thrust) and \Peqr\,N (rear).
+The required basic dynamic rating for 95\,\% reliability ($a_1=0.64$, ISO~281~\cite{iso281}) is
+\textbf{$C\geq\Cfront$\,kN (front) and \Crear\,kN (rear)}; tapered-roller bearings in this bore range typically have ratings several times higher, so bearing size is expected to be governed by shaft size rather than by life.
+This is not verified against a catalogue; selection must be checked against a manufacturer's data sheet.
+
+\section{CAD model}
+The CAD model is generated parametrically from the design data with CadQuery (OpenCascade) and exported as STEP and STL (folder \texttt{cad/}).
+Each blade is lofted through 14 stations of the actual SG6043 coordinates scaled to the designed chord and rotated by the designed twist, with a
+circular root (\SI{200}{mm}) blending into the airfoil by $r=0.75$\,m; hub, generator, main shaft with housing, yaw tube, tail boom and fin, tower, base plate and foundation are included.
+Because the root region ($r<0.75$\,m) is shaped for structural attachment while BEM treats it as airfoil, the aerodynamic mismatch affects only \rootFrac\,\% of rotor power.
+\fig{cad_01_isometric.png}{0.5}{CAD assembly (isometric render of the exported STL).}
+\fig{cad_02_front.png}{0.7}{Upwind view of the rotor.}
+\fig{cad_05_sections.png}{0.9}{Blade sections along the span, showing taper and the decrease in twist from root to tip.}
+\fig{cad_04_nacelle.png}{0.6}{Hub, generator, shaft housing, yaw tube and tail.}
+
+\section{Verification}
+An automated suite (\texttt{pytest}, 18 tests) checks that: an ideal drag-free rotor approaches but never exceeds the Betz limit ($C_p>0.52$, $<16/27$) with induction near 1/3
+and $C_t\approx8/9$; drag lowers power; the cantilever moment and deflection integrals reproduce closed-form results ($M=qL^2/2$, $\delta=qL^4/8EI$); the Weibull density
+is normalised with the correct mean; the shaft factor of safety equals an independent re-derivation; the selected tower is the lightest passing section; rated power is
+reached at rated wind and never exceeded; and all CAD solids are valid.
+
+\section{Limitations and next steps}
+This is a preliminary design. Honest scope:
+\begin{itemize}
+\item BEM assumes steady, uniform, axial flow; yaw misalignment, shear, turbulence, dynamic inflow and 3-D stall delay are not modelled. Roughness is a single drag factor.
+\item The blade is sized for flap bending only. Edgewise, buckling, shear-web, adhesive-joint and blade fatigue are not analysed, so \mBlade\,kg is a lower bound.
+\item Tower and weld fatigue, tower-top dynamics beyond the first fore-aft mode and foundation compliance are omitted. Foundation checks overturning only.
+\item Load cases are a simplified subset of IEC~61400-2 (no full DLC table, no aeroelastic simulation); extreme-yaw and brake-torque values are stated assumptions.
+\item Nacelle, hub and generator masses are estimates; the generator is not electromagnetically designed. Bearing choice stops at required rating.
+\item CAD is outer-mould-line geometry for visualisation and fit checks, not a manufacturing model (no laminate layup, bolt holes or weld details).
+\end{itemize}
+Natural next steps are a Cp--$\lambda$--$\beta$ controller with the skip band, an aeroelastic model (e.g.\ OpenFAST) to replace the simplified load cases, a PMG electromagnetic design, and
+FEA of the root joint.
+
+\begin{thebibliography}{9}\small
+\bibitem{ning2014} S.\,A. Ning, ``A simple solution method for the blade element momentum equations with guaranteed convergence,'' \emph{Wind Energy}, 17(9):1327--1345, 2014.
+\bibitem{buhl2005} M.\,L. Buhl, ``A new empirical relationship between thrust coefficient and induction factor for the turbulent windmill state,'' NREL/TP-500-36834, 2005.
+\bibitem{viterna1982} L.\,A. Viterna and D.\,C. Janetzke, ``Theoretical and experimental power from large horizontal-axis wind turbines,'' NASA TM-82944, 1982.
+\bibitem{giguere1997} P. Gigu\`ere and M.\,S. Selig, ``Low Reynolds number airfoils for small horizontal axis wind turbines,'' \emph{Wind Engineering}, 21(6):367--380, 1997.
+\bibitem{sharpe2025} P. Sharpe, ``NeuralFoil: an airfoil aerodynamics analysis tool using physics-informed machine learning,'' arXiv:2503.16323, 2025.
+\bibitem{shigley} R.\,G. Budynas and J.\,K. Nisbett, \emph{Shigley's Mechanical Engineering Design}, 10th ed., McGraw-Hill, 2015.
+\bibitem{iso281} ISO 281:2007, \emph{Rolling bearings --- Dynamic load ratings and rating life}.
+\bibitem{iec} IEC 61400-2:2013, \emph{Wind turbines --- Part 2: Small wind turbines}.
+\bibitem{burton} T. Burton et al., \emph{Wind Energy Handbook}, 2nd ed., Wiley, 2011.
+\end{thebibliography}
+\end{document}
